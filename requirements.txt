@@ -1,0 +1,7 @@
+# Exact versions verified on 2026-12-26 (Python 3.13): 28/28 tests pass and walk_forward.py
+# reproduces the README tables. Newer versions may work; yfinance in particular changes often.
+pandas==3.1.2
+numpy==2.5.5
+matplotlib==3.11.2
+yfinance==1.9.0
+pytest==9.2.0
