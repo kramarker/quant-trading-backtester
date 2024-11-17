@@ -133,3 +133,138 @@ def save_outputs(
         save_path=f"plots/{ticker}_{safe_strategy}_{safe_sample}_equity.png",
     )
 
+    plot_drawdown(
+        results_df,
+        ticker=ticker,
+        strategy_name=f"{strategy_name} ({sample_period})",
+        save_path=f"plots/{ticker}_{safe_strategy}_{safe_sample}_drawdown.png",
+    )
+
+
+def run_strategy_pipeline(
+    ticker: str,
+    strategy_name: str,
+    sample_period: str,
+    strategy_df: pd.DataFrame,
+    initial_capital: float,
+    transaction_cost: float
+) -> dict:
+    results_df, trades_df = run_backtest(
+        strategy_df,
+        initial_capital=initial_capital,
+        transaction_cost=transaction_cost,
+    )
+
+    save_outputs(ticker, strategy_name, sample_period, results_df, trades_df)
+    summary = summarize_performance(strategy_name, ticker, sample_period, results_df, trades_df)
+
+    print(f"\n{'=' * 90}")
+    print(f"{ticker} - {strategy_name} - {sample_period}")
+    print(f"{'=' * 90}")
+    for key, value in summary.items():
+        if isinstance(value, float):
+            print(f"{key}: {value:.4f}")
+        else:
+            print(f"{key}: {value}")
+
+    return summary
+
+
+def copy_best_plots_to_assets() -> None:
+    preferred_files = [
+        ("plots/SPY_ma_heatmap.png", "assets/SPY_ma_heatmap.png"),
+        ("plots/strategy_comparison_sharpe.png", "assets/strategy_comparison_sharpe.png"),
+    ]
+
+    for src, dst in preferred_files:
+        src_path = Path(src)
+        if src_path.exists():
+            shutil.copy2(src_path, dst)
+
+    candidate_equity_files = [
+        "plots/AAPL_ma_crossover_15_50_test_equity.png",
+        "plots/AAPL_ma_crossover_15_50_train_equity.png",
+        "plots/SPY_ma_crossover_30_200_test_equity.png",
+        "plots/QQQ_ma_crossover_15_200_test_equity.png",
+        "plots/AAPL_bollinger_mean_reversion_test_equity.png",
+        "plots/SPY_bollinger_mean_reversion_test_equity.png",
+        "plots/QQQ_bollinger_mean_reversion_test_equity.png",
+    ]
+
+    for candidate in candidate_equity_files:
+        candidate_path = Path(candidate)
+        if candidate_path.exists():
+            shutil.copy2(candidate_path, "assets/example_equity_curve.png")
+            break
+
+
+def main() -> None:
+    ensure_directories()
+
+    # -----------------------------
+    # CONFIG
+    # -----------------------------
+    tickers = ["SPY", "QQQ", "AAPL"]
+    lookback_years = 5
+    train_ratio = 0.7
+    initial_capital = 10000.0
+    transaction_cost = 0.001
+    clear_old_outputs = True
+
+    short_windows = [10, 15, 20, 30]
+    long_windows = [50, 100, 150, 200]
+
+    start, end = get_date_range(lookback_years=lookback_years)
+
+    clear_output_directories(clear_old_outputs=clear_old_outputs)
+
+    print(f"\nRunning backtests from {start} to {end}")
+    print(f"Tickers: {tickers}")
+    print(f"Lookback years: {lookback_years}")
+    print(f"Train ratio: {train_ratio}")
+
+    all_summaries = []
+
+    for ticker in tickers:
+        print(f"\nLoading data for {ticker}...")
+        df = get_data(ticker, start, end)
+        df = add_indicators(df)
+
+        df.to_csv(f"data/{ticker}_data.csv")
+
+        train_df, test_df = train_test_split_df(df, train_ratio=train_ratio)
+
+        best_params, optimization_df = optimize_ma_crossover(
+            train_df,
+            ticker=ticker,
+            short_windows=short_windows,
+            long_windows=long_windows,
+            initial_capital=initial_capital,
+            transaction_cost=transaction_cost,
+            objective="sharpe_ratio",
+        )
+
+        optimization_df.to_csv(f"results/{ticker}_ma_optimization.csv", index=False)
+        plot_ma_heatmap(
+            optimization_df,
+            ticker=ticker,
+            save_path=f"plots/{ticker}_ma_heatmap.png",
+        )
+
+        print(f"\nBest MA params for {ticker}: {best_params}")
+
+        # -----------------------------
+        # TRAIN
+        # -----------------------------
+        train_ma_df = ma_crossover_strategy(
+            train_df,
+            short_window=best_params["short_window"],
+            long_window=best_params["long_window"],
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name=f"MA Crossover ({best_params['short_window']},{best_params['long_window']})",
+                sample_period="Train",
+                strategy_df=train_ma_df,
+                initial_capital=initial_capital,
