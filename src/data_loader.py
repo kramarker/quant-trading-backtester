@@ -13,3 +13,18 @@ def get_data(ticker: str, start: str, end: str) -> pd.DataFrame:
 
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
+
+    required_cols = ["Open", "High", "Low", "Close", "Volume"]
+    missing = [col for col in required_cols if col not in df.columns]
+    if missing:
+        raise ValueError(f"Missing required columns for {ticker}: {missing}")
+
+    df = df[required_cols].copy()
+    df["Price"] = df["Close"]
+    df["Return"] = df["Price"].pct_change()
+
+    df.index = pd.to_datetime(df.index)
+    df = df.sort_index()
+    df = df.dropna()
+
+    return df
