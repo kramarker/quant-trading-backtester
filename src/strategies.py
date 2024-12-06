@@ -30,7 +30,6 @@ def ma_crossover_strategy(
 
 
 def rsi_mean_reversion_strategy(
-    # TODO: verify edge cases
     df: pd.DataFrame,
     rsi_window: int = 14,
     oversold: float = 30,
@@ -56,3 +55,61 @@ def rsi_mean_reversion_strategy(
             continue
 
         if in_position == 0 and value < oversold:
+            in_position = 1
+        elif in_position == 1 and value > exit_level:
+            in_position = 0
+
+        signal.append(in_position)
+
+    out["Signal"] = signal
+    out["Signal"] = out["Signal"].fillna(0).astype(int)
+
+    return out
+
+
+def bollinger_mean_reversion_strategy(
+    df: pd.DataFrame,
+    window: int = 20,
+    num_std: float = 2.0
+) -> pd.DataFrame:
+    """
+    Long-only Bollinger Band mean reversion:
+    Enter when price falls below lower band.
+    Exit when price reverts above rolling mean.
+    """
+    out = df.copy()
+
+    out["BB_Mid"] = out["Price"].rolling(window).mean()
+    out["BB_Std"] = out["Price"].rolling(window).std()
+    out["BB_Upper"] = out["BB_Mid"] + num_std * out["BB_Std"]
+    out["BB_Lower"] = out["BB_Mid"] - num_std * out["BB_Std"]
+
+    signal = []
+    in_position = 0
+
+    for i, row in enumerate(out.itertuples()):
+        price = row.Price
+        mid = row.BB_Mid
+        lower = row.BB_Lower
+
+        if pd.isna(price) or pd.isna(mid) or pd.isna(lower):
+            signal.append(0)
+            continue
+
+        if in_position == 0 and price < lower:
+            in_position = 1
+        elif in_position == 1 and price > mid:
+            in_position = 0
+
+        signal.append(in_position)
+
+    out["Signal"] = signal
+    out["Signal"] = out["Signal"].fillna(0).astype(int)
+
+    return out
+
+
+def buy_and_hold_strategy(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    out["Signal"] = 1
+    return out

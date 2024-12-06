@@ -68,3 +68,73 @@ def walk_forward_ma(
     summary : aggregate out-of-sample statistics vs. buy-and-hold over the same dates
     """
     data = _add_sma_columns(df, set(short_windows) | set(long_windows))
+    folds = make_folds(len(data), train_size, test_size, step)
+    if not folds:
+        raise ValueError("Not enough data for a single train/test fold.")
+
+    rows = []
+    oos_chunks = []
+    bh_chunks = []
+
+    for i, (train_idx, test_idx) in enumerate(folds):
+        train_df = data.iloc[train_idx]
+        test_df = data.iloc[test_idx]
+
+        best, _ = optimize_ma_crossover(
+            train_df,
+            ticker=ticker,
+            short_windows=short_windows,
+            long_windows=long_windows,
+            initial_capital=initial_capital,
+            transaction_cost=transaction_cost,
+            objective=objective,
+        )
+
+        test_signals = ma_crossover_strategy(
+            test_df, short_window=best["short_window"], long_window=best["long_window"]
+        )
+        test_bt, _ = run_backtest(test_signals, initial_capital=initial_capital, transaction_cost=transaction_cost)
+
+        test_returns = test_bt["Strategy_Return"]
+        rows.append({
+            "fold": i,
+            "train_start": train_df.index[0],
+            "train_end": train_df.index[-1],
+            "test_start": test_df.index[0],
+            "test_end": test_df.index[-1],
+            "short_window": best["short_window"],
+            "long_window": best["long_window"],
+            "train_sharpe": best["objective_value"],
+            "test_sharpe": sharpe_ratio(test_returns),
+            "test_total_return": total_return(test_bt["Portfolio_Value"]),
+            "test_buy_hold_return": float((1 + test_df["Return"]).prod() - 1),
+        })
+        oos_chunks.append(test_returns)
+        bh_chunks.append(test_df["Return"])
+
+    folds_df = pd.DataFrame(rows)
+    oos_returns = pd.concat(oos_chunks)
+    bh_returns = pd.concat(bh_chunks)
+
+    oos_value = initial_capital * (1 + oos_returns).cumprod()
+    bh_value = initial_capital * (1 + bh_returns).cumprod()
+
+    summary = {
+        "ticker": ticker,
+        "num_folds": len(folds_df),
+        "oos_start": oos_returns.index[0],
+        "oos_end": oos_returns.index[-1],
+        "oos_total_return": float(oos_value.iloc[-1] / initial_capital - 1),
+        "oos_sharpe": float(sharpe_ratio(oos_returns)),
+        "oos_max_drawdown": float(max_drawdown(oos_value)),
+        "buy_hold_total_return": float(bh_value.iloc[-1] / initial_capital - 1),
+        "buy_hold_sharpe": float(sharpe_ratio(bh_returns)),
+        "buy_hold_max_drawdown": float(max_drawdown(bh_value)),
+        "pct_folds_beating_buy_hold": float(
+            np.mean(folds_df["test_total_return"] > folds_df["test_buy_hold_return"])
+        ),
+        "distinct_window_pairs_chosen": int(
+            folds_df[["short_window", "long_window"]].drop_duplicates().shape[0]
+        ),
+    }
+    return folds_df, oos_returns, summary

@@ -27,3 +27,33 @@ def optimize_ma_crossover(
 
     for short_w, long_w in product(short_windows, long_windows):
         if short_w >= long_w:
+            continue
+
+        strategy_df = ma_crossover_strategy(df, short_window=short_w, long_window=long_w)
+        backtest_df, trades_df = run_backtest(
+            strategy_df,
+            initial_capital=initial_capital,
+            transaction_cost=transaction_cost,
+        )
+
+        summary = summarize_performance(
+            strategy_name=f"MA_{short_w}_{long_w}",
+            ticker=ticker,
+            sample_period="train",
+            results_df=backtest_df,
+            trades_df=trades_df,
+        )
+        summary["short_window"] = short_w
+        summary["long_window"] = long_w
+        results.append(summary)
+
+    results_df = pd.DataFrame(results)
+    results_df = results_df.sort_values(by=objective, ascending=False).reset_index(drop=True)
+
+    best_params = {
+        "short_window": int(results_df.iloc[0]["short_window"]),
+        "long_window": int(results_df.iloc[0]["long_window"]),
+        "objective_value": float(results_df.iloc[0][objective]),
+    }
+
+    return best_params, results_df
