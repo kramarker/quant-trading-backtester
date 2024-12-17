@@ -268,3 +268,138 @@ def main() -> None:
                 sample_period="Train",
                 strategy_df=train_ma_df,
                 initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+            )
+        )
+
+        train_rsi_df = rsi_mean_reversion_strategy(
+            train_df,
+            rsi_window=14,
+            oversold=30,
+            exit_level=55,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name="RSI Mean Reversion",
+                sample_period="Train",
+                strategy_df=train_rsi_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+            )
+        )
+
+        train_boll_df = bollinger_mean_reversion_strategy(
+            train_df,
+            window=20,
+            num_std=2.0,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name="Bollinger Mean Reversion",
+                sample_period="Train",
+                strategy_df=train_boll_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+            )
+        )
+
+        train_bh_df = buy_and_hold_strategy(train_df)
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name="Buy and Hold",
+                sample_period="Train",
+                strategy_df=train_bh_df,
+                initial_capital=initial_capital,
+                transaction_cost=0.0,
+            )
+        )
+
+        # -----------------------------
+        # TEST
+        # -----------------------------
+        test_ma_df = ma_crossover_strategy(
+            test_df,
+            short_window=best_params["short_window"],
+            long_window=best_params["long_window"],
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name=f"MA Crossover ({best_params['short_window']},{best_params['long_window']})",
+                sample_period="Test",
+                strategy_df=test_ma_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+            )
+        )
+
+        test_rsi_df = rsi_mean_reversion_strategy(
+            test_df,
+            rsi_window=14,
+            oversold=30,
+            exit_level=55,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name="RSI Mean Reversion",
+                sample_period="Test",
+                strategy_df=test_rsi_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+            )
+        )
+
+        test_boll_df = bollinger_mean_reversion_strategy(
+            test_df,
+            window=20,
+            num_std=2.0,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name="Bollinger Mean Reversion",
+                sample_period="Test",
+                strategy_df=test_boll_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+            )
+        )
+
+        test_bh_df = buy_and_hold_strategy(test_df)
+        all_summaries.append(
+            run_strategy_pipeline(
+                ticker=ticker,
+                strategy_name="Buy and Hold",
+                sample_period="Test",
+                strategy_df=test_bh_df,
+                initial_capital=initial_capital,
+                transaction_cost=0.0,
+            )
+        )
+
+    summary_df = pd.DataFrame(all_summaries)
+
+    summary_df.to_csv("results/summary_metrics_raw.csv", index=False)
+
+    clean_df = clean_summary(summary_df)
+    clean_df.to_csv("results/summary_metrics_clean.csv", index=False)
+
+    plot_strategy_comparison(
+        clean_df,
+        save_path="plots/strategy_comparison_sharpe.png",
+    )
+
+    copy_best_plots_to_assets()
+
+    print(f"\n{'#' * 90}")
+    print("FINAL CLEAN SUMMARY")
+    print(f"{'#' * 90}")
+    print(clean_df.to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
