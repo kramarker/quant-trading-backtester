@@ -41,7 +41,6 @@ ASSETS_DIR = RESEARCH_DIR / "research_assets"
 # DIRECTORY HELPERS
 # -------------------------------------------------------------------
 def ensure_directories() -> None:
-    # TODO: verify edge cases
     for folder in [RESULTS_DIR, PLOTS_DIR, ASSETS_DIR]:
         folder.mkdir(parents=True, exist_ok=True)
 
@@ -123,7 +122,6 @@ def clean_summary(df: pd.DataFrame) -> pd.DataFrame:
 # PLOTTING
 # -------------------------------------------------------------------
 def plot_generalization_bar_chart(summary_df: pd.DataFrame, save_path: Path) -> None:
-    # TODO: verify edge cases
     """
     Bar chart of Sharpe ratios across strategies / assets for TEST set only.
     """
@@ -151,7 +149,6 @@ def plot_generalization_bar_chart(summary_df: pd.DataFrame, save_path: Path) -> 
 
 
 def plot_ma_generalization_heatmap(summary_df: pd.DataFrame, save_path: Path) -> None:
-    # TODO: verify edge cases
     """
     Heatmap of MA Sharpe ratios on TEST set, indexed by evaluation asset and training asset.
     Since we usually train on one asset, this still makes the transfer result easy to read.
@@ -179,3 +176,182 @@ def plot_ma_generalization_heatmap(summary_df: pd.DataFrame, save_path: Path) ->
     ax.set_title("MA Strategy Cross-Asset Generalization (Test Sharpe)")
     ax.set_xlabel("Training Asset")
     ax.set_ylabel("Evaluation Asset")
+
+    cbar = plt.colorbar(im, ax=ax)
+    cbar.set_label("Sharpe Ratio")
+
+    plt.tight_layout()
+    plt.savefig(save_path)
+    plt.close()
+
+
+def plot_total_return_bar_chart(summary_df: pd.DataFrame, save_path: Path) -> None:
+    plot_df = summary_df.copy()
+    plot_df = plot_df[plot_df["sample_period"] == "Test"].copy()
+
+    plot_df["label"] = (
+        plot_df["evaluation_asset"]
+        + " | "
+        + plot_df["strategy"]
+    )
+
+    fig, ax = plt.subplots(figsize=(16, 8))
+    ax.bar(plot_df["label"], plot_df["total_return"])
+
+    ax.set_title("Cross-Asset Generalization (Test Set Total Return)")
+    ax.set_xlabel("Evaluation Asset | Strategy")
+    ax.set_ylabel("Total Return")
+    ax.tick_params(axis="x", rotation=90)
+    ax.grid(True, axis="y", alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(save_path)
+    plt.close()
+
+
+def copy_best_plots_to_assets() -> None:
+    preferred_files = [
+        (PLOTS_DIR / "generalization_sharpe.png", ASSETS_DIR / "generalization_sharpe.png"),
+        (PLOTS_DIR / "generalization_total_return.png", ASSETS_DIR / "generalization_total_return.png"),
+        (PLOTS_DIR / "ma_generalization_heatmap.png", ASSETS_DIR / "ma_generalization_heatmap.png"),
+    ]
+
+    for src, dst in preferred_files:
+        if src.exists():
+            shutil.copy2(src, dst)
+
+
+# -------------------------------------------------------------------
+# RESEARCH PIPELINE HELPERS
+# -------------------------------------------------------------------
+def run_strategy_pipeline(
+    # TODO: verify edge cases
+    training_asset: str,
+    evaluation_asset: str,
+    strategy_name: str,
+    strategy_family: str,
+    sample_period: str,
+    strategy_df: pd.DataFrame,
+    initial_capital: float,
+    transaction_cost: float,
+    optimized_on: str,
+    ma_short_window: int | None = None,
+    ma_long_window: int | None = None,
+) -> dict:
+    results_df, trades_df = run_backtest(
+        strategy_df,
+        initial_capital=initial_capital,
+        transaction_cost=transaction_cost,
+    )
+
+    summary = summarize_performance(
+        strategy_name=strategy_name,
+        ticker=evaluation_asset,
+        sample_period=sample_period,
+        results_df=results_df,
+        trades_df=trades_df,
+    )
+
+    summary["training_asset"] = training_asset
+    summary["evaluation_asset"] = evaluation_asset
+    summary["strategy_family"] = strategy_family
+    summary["optimized_on"] = optimized_on
+    summary["ma_short_window"] = ma_short_window
+    summary["ma_long_window"] = ma_long_window
+
+    return summary
+
+
+# -------------------------------------------------------------------
+# MAIN
+# -------------------------------------------------------------------
+def main() -> None:
+    ensure_directories()
+
+    # -----------------------------
+    # CONFIG
+    # -----------------------------
+    training_asset = "SPY"
+    evaluation_assets = ["SPY", "QQQ", "AAPL"]
+
+    lookback_years = 5
+    train_ratio = 0.7
+    initial_capital = 10000.0
+    transaction_cost = 0.001
+    clear_old_outputs = True
+
+    short_windows = [10, 15, 20, 30]
+    long_windows = [50, 100, 150, 200]
+
+    start, end = get_date_range(lookback_years=lookback_years)
+
+    clear_output_directories(clear_old_outputs=clear_old_outputs)
+
+    print(f"\nRunning research experiment from {start} to {end}")
+    print(f"Training asset: {training_asset}")
+    print(f"Evaluation assets: {evaluation_assets}")
+    print(f"Lookback years: {lookback_years}")
+    print(f"Train ratio: {train_ratio}")
+
+    # -----------------------------
+    # 1) Load and optimize ONLY on the training asset
+    # -----------------------------
+    print(f"\nLoading training asset data for {training_asset}...")
+    train_asset_df = get_data(training_asset, start, end)
+    train_asset_df = add_indicators(train_asset_df)
+
+    training_split_df, _ = train_test_split_df(train_asset_df, train_ratio=train_ratio)
+
+    best_params, optimization_df = optimize_ma_crossover(
+        training_split_df,
+        ticker=training_asset,
+        short_windows=short_windows,
+        long_windows=long_windows,
+        initial_capital=initial_capital,
+        transaction_cost=transaction_cost,
+        objective="sharpe_ratio",
+    )
+
+    optimization_df.to_csv(
+        RESULTS_DIR / f"{training_asset}_training_asset_ma_optimization.csv",
+        index=False
+    )
+
+    print(f"\nBest MA params learned from {training_asset}: {best_params}")
+
+    all_summaries = []
+
+    # -----------------------------
+    # 2) Evaluate fixed strategy definitions across all assets
+    # -----------------------------
+    for eval_asset in evaluation_assets:
+        print(f"\nEvaluating transfer performance on {eval_asset}...")
+        df = get_data(eval_asset, start, end)
+        df = add_indicators(df)
+
+        full_data_path = RESULTS_DIR / f"{eval_asset}_full_dataset.csv"
+        df.to_csv(full_data_path)
+
+        train_df, test_df = train_test_split_df(df, train_ratio=train_ratio)
+
+        # ---------- TRAIN SAMPLE ----------
+        train_ma_df = ma_crossover_strategy(
+            train_df,
+            short_window=best_params["short_window"],
+            long_window=best_params["long_window"],
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name=f"MA Crossover ({best_params['short_window']},{best_params['long_window']})",
+                strategy_family="MA",
+                sample_period="Train",
+                strategy_df=train_ma_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+                optimized_on=f"{training_asset} train split",
+                ma_short_window=best_params["short_window"],
+                ma_long_window=best_params["long_window"],
+            )
+        )
