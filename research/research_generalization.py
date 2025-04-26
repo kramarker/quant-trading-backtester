@@ -225,7 +225,6 @@ def copy_best_plots_to_assets() -> None:
 # RESEARCH PIPELINE HELPERS
 # -------------------------------------------------------------------
 def run_strategy_pipeline(
-    # TODO: verify edge cases
     training_asset: str,
     evaluation_asset: str,
     strategy_name: str,
@@ -355,3 +354,182 @@ def main() -> None:
                 ma_long_window=best_params["long_window"],
             )
         )
+
+        train_rsi_df = rsi_mean_reversion_strategy(
+            train_df,
+            rsi_window=14,
+            oversold=30,
+            exit_level=55,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name="RSI Mean Reversion",
+                strategy_family="RSI",
+                sample_period="Train",
+                strategy_df=train_rsi_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+                optimized_on="fixed parameters",
+            )
+        )
+
+        train_boll_df = bollinger_mean_reversion_strategy(
+            train_df,
+            window=20,
+            num_std=2.0,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name="Bollinger Mean Reversion",
+                strategy_family="Bollinger",
+                sample_period="Train",
+                strategy_df=train_boll_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+                optimized_on="fixed parameters",
+            )
+        )
+
+        train_bh_df = buy_and_hold_strategy(train_df)
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name="Buy and Hold",
+                strategy_family="Benchmark",
+                sample_period="Train",
+                strategy_df=train_bh_df,
+                initial_capital=initial_capital,
+                transaction_cost=0.0,
+                optimized_on="not applicable",
+            )
+        )
+
+        # ---------- TEST SAMPLE ----------
+        test_ma_df = ma_crossover_strategy(
+            test_df,
+            short_window=best_params["short_window"],
+            long_window=best_params["long_window"],
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name=f"MA Crossover ({best_params['short_window']},{best_params['long_window']})",
+                strategy_family="MA",
+                sample_period="Test",
+                strategy_df=test_ma_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+                optimized_on=f"{training_asset} train split",
+                ma_short_window=best_params["short_window"],
+                ma_long_window=best_params["long_window"],
+            )
+        )
+
+        test_rsi_df = rsi_mean_reversion_strategy(
+            test_df,
+            rsi_window=14,
+            oversold=30,
+            exit_level=55,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name="RSI Mean Reversion",
+                strategy_family="RSI",
+                sample_period="Test",
+                strategy_df=test_rsi_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+                optimized_on="fixed parameters",
+            )
+        )
+
+        test_boll_df = bollinger_mean_reversion_strategy(
+            test_df,
+            window=20,
+            num_std=2.0,
+        )
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name="Bollinger Mean Reversion",
+                strategy_family="Bollinger",
+                sample_period="Test",
+                strategy_df=test_boll_df,
+                initial_capital=initial_capital,
+                transaction_cost=transaction_cost,
+                optimized_on="fixed parameters",
+            )
+        )
+
+        test_bh_df = buy_and_hold_strategy(test_df)
+        all_summaries.append(
+            run_strategy_pipeline(
+                training_asset=training_asset,
+                evaluation_asset=eval_asset,
+                strategy_name="Buy and Hold",
+                strategy_family="Benchmark",
+                sample_period="Test",
+                strategy_df=test_bh_df,
+                initial_capital=initial_capital,
+                transaction_cost=0.0,
+                optimized_on="not applicable",
+            )
+        )
+
+    # -----------------------------
+    # 3) Save summaries
+    # -----------------------------
+    summary_df = pd.DataFrame(all_summaries)
+    summary_df = summary_df.drop(columns=["ticker"], errors="ignore")
+    summary_df.to_csv(RESULTS_DIR / "generalization_summary_raw.csv", index=False)
+
+    clean_df = clean_summary(summary_df)
+    clean_df.to_csv(RESULTS_DIR / "generalization_summary_clean.csv", index=False)
+
+    # -----------------------------
+    # 4) Plots
+    # -----------------------------
+    plot_generalization_bar_chart(
+        clean_df,
+        PLOTS_DIR / "generalization_sharpe.png"
+    )
+
+    plot_total_return_bar_chart(
+        clean_df,
+        PLOTS_DIR / "generalization_total_return.png"
+    )
+
+    plot_ma_generalization_heatmap(
+        clean_df,
+        PLOTS_DIR / "ma_generalization_heatmap.png"
+    )
+
+    copy_best_plots_to_assets()
+
+    # -----------------------------
+    # 5) Print final clean summary
+    # -----------------------------
+    print("\n" + "#" * 100)
+    print("FINAL CLEAN RESEARCH SUMMARY")
+    print("#" * 100)
+    print(clean_df.to_string(index=False))
+
+    print("\nSaved files:")
+    print(f"- {RESULTS_DIR / 'generalization_summary_raw.csv'}")
+    print(f"- {RESULTS_DIR / 'generalization_summary_clean.csv'}")
+    print(f"- {PLOTS_DIR / 'generalization_sharpe.png'}")
+    print(f"- {PLOTS_DIR / 'generalization_total_return.png'}")
+    print(f"- {PLOTS_DIR / 'ma_generalization_heatmap.png'}")
+
+
+if __name__ == "__main__":
+    main()
