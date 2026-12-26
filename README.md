@@ -108,6 +108,10 @@ python research/research_generalization.py
 pytest -q                              # 28 tests, no network needed
 ```
 
+Tested with Python 3.13 and the exact versions pinned in `requirements.txt`. Re-checked on 2026-12-26 in a clean
+environment: all 28 tests pass, and `walk_forward.py` reproduces the walk-forward table above from the committed data.
+`main.py` re-downloads prices from Yahoo Finance, so its single-split numbers can shift slightly if Yahoo revises history.
+
 ## Project layout
 
 ```
@@ -132,6 +136,13 @@ tests/               pytest suite
 - Flat 0.1% cost per position change; no slippage, spread, or market-impact model.
 - Five years of data in a mostly rising market. Results say little about other regimes.
 - Small trade counts, so performance differences are not statistically significant.
+
+## Development and attribution
+
+I wrote the backtesting framework, the strategies, metrics, optimizer and the cross-asset research study,
+plus the paper (September–December 2025). The walk-forward validation (`src/walk_forward.py`, `walk_forward.py`),
+the pytest suite, the CI workflow and the November 2026 README rewrite were developed with AI assistance
+(Claude Code), then reviewed and re-run by me.
 
 ## Possible extensions
 
