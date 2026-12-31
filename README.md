@@ -142,7 +142,7 @@ tests/               pytest suite
 I wrote the backtesting framework, the strategies, metrics, optimizer and the cross-asset research study,
 plus the paper (September–December 2025). The walk-forward validation (`src/walk_forward.py`, `walk_forward.py`),
 the pytest suite, the CI workflow and the November 2026 README rewrite were developed with AI assistance
-(Claude Code), then reviewed and re-run by me.
+(Claude Code). I manually reviewed, tested and verified them.
 
 ## Possible extensions
 
