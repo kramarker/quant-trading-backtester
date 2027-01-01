@@ -150,3 +150,5 @@ the pytest suite, the CI workflow and the November 2026 README rewrite were deve
 - Volatility-targeted position sizing
 - Multi-asset portfolio backtesting
 - Slippage modeled as a function of volatility or volume
+
+*Note: Commit dates reflect an approximate development timeline reconstructed after migrating from a previous account.*
